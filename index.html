@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Labyrinth3D — First-Person Maze Escape</title>
+<meta name="description" content="Escape a torch-lit stone labyrinth in first person. Procedural seeded mazes, raycasting renderer, gems, a golden key, minimap, daily maze and best times — all in your browser.">
+<meta name="theme-color" content="#171008">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Labyrinth3D — First-Person Maze Escape">
+<meta property="og:description" content="Mashaal jalao, raasta dhoondo — a seeded first-person maze escape with raycast stone walls, gems and a golden key.">
+<meta property="og:url" content="https://siddhesh3586.github.io/labyrinth-3d-maze/">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='10' fill='%23171008'/%3E%3Cpath d='M12 52V12h28v12H24v16h16' fill='none' stroke='%23e8a33d' stroke-width='6'/%3E%3Ccircle cx='46' cy='46' r='5' fill='%23ffd98a'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700;900&family=Spectral:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="meander" aria-hidden="true"></div>
+<header class="topbar">
+  <div class="brand">
+    <span class="brand-mark" aria-hidden="true">🏛️</span>
+    <div>
+      <h1>Labyrinth<span>3D</span></h1>
+      <p>First-Person Maze Escape · <em>Mashaal jalao, raasta dhoondo</em></p>
+    </div>
+  </div>
+  <dl class="stats-strip" aria-label="Your lifetime stats">
+    <div><dt>Escaped</dt><dd id="statEscaped">0</dd></div>
+    <div><dt>Best time</dt><dd id="statBest">—</dd></div>
+    <div><dt>Gems</dt><dd id="statGems">0</dd></div>
+  </dl>
+</header>
+
+<main>
+  <section class="stage-tablet" aria-label="Labyrinth game">
+    <div class="hud" role="status">
+      <p class="objective" id="objective">Find the glowing exit door.</p>
+      <div class="hud-nums">
+        <span title="Time">⏱ <b id="hudTime">0:00</b></span>
+        <span title="Steps">👣 <b id="hudSteps">0</b></span>
+        <span title="Gems">💎 <b id="hudGems">0/5</b></span>
+        <span title="Key" id="hudKey" aria-label="Key not collected">🗝️ <b>—</b></span>
+      </div>
+    </div>
+    <canvas id="compass" width="720" height="34" aria-label="Compass showing your heading"></canvas>
+    <div class="viewport-wrap">
+      <canvas id="view" width="720" height="450" tabindex="0"
+        aria-label="First-person view of the labyrinth. Use W A S D or arrow keys to move and turn, drag to look around."></canvas>
+      <canvas id="minimap" width="168" height="168" hidden aria-label="Minimap of explored passages"></canvas>
+      <div class="stamina" aria-hidden="true"><span id="staminaBar"></span></div>
+      <p class="toast" id="toast" role="status" aria-live="polite"></p>
+
+      <div class="overlay" id="readyOverlay">
+        <div class="tablet-card">
+          <p class="kicker">The gate stands open</p>
+          <h2 id="readyTitle">Enter the Labyrinth</h2>
+          <p id="readyText">Torch in hand, stone on every side. Collect gems, claim the golden key, and reach the glowing door before the dark wins.</p>
+          <button class="btn btn-gold" id="beginBtn" type="button">🔥 Light the torch &amp; enter</button>
+          <p class="fineprint">WASD / arrows to move · drag to look · Shift to sprint</p>
+        </div>
+      </div>
+
+      <div class="overlay" id="winOverlay" hidden>
+        <div class="tablet-card">
+          <p class="kicker">Raasta mil gaya!</p>
+          <h2>You Escaped 🎉</h2>
+          <p class="stars" id="winStars" aria-label="Star rating">★★★</p>
+          <dl class="win-grid">
+            <div><dt>Time</dt><dd id="winTime">0:00</dd></div>
+            <div><dt>Gems</dt><dd id="winGems">0/5</dd></div>
+            <div><dt>Steps</dt><dd id="winSteps">0</dd></div>
+            <div><dt>Hints used</dt><dd id="winHints">0</dd></div>
+          </dl>
+          <p class="fineprint" id="winNote"></p>
+          <div class="row-btns">
+            <button class="btn btn-gold" id="nextBtn" type="button">Next level →</button>
+            <button class="btn" id="replayBtn" type="button">Replay seed</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="control-bar">
+      <button class="btn" id="pauseBtn" type="button" aria-pressed="false">⏸ Pause</button>
+      <button class="btn" id="restartBtn" type="button">↻ Restart</button>
+      <button class="btn" id="hintBtn" type="button">🧭 Hint (<span id="hintCount">3</span>)</button>
+      <button class="btn" id="mapBtn" type="button" aria-pressed="false">🗺 Map</button>
+      <button class="btn" id="soundBtn" type="button" aria-pressed="true">🔊 Sound</button>
+    </div>
+
+    <div class="touch-controls" aria-label="Touch controls">
+      <div class="joystick" id="joystick" role="application" aria-label="Virtual joystick: push up to walk forward, left and right to turn">
+        <div class="joy-knob" id="joyKnob"></div>
+      </div>
+      <div class="touch-side">
+        <button class="btn touch-btn" id="sprintBtn" type="button" aria-pressed="false">⚡ Sprint</button>
+        <button class="btn touch-btn" id="lookHintBtn" type="button">👀 Drag view to look</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="setup tablet" aria-label="Maze setup">
+    <h2>Choose your trial</h2>
+    <div class="segmented" role="group" aria-label="Difficulty">
+      <button type="button" data-diff="easy" aria-pressed="false">Easy · 11×11<span>Exit open</span></button>
+      <button type="button" data-diff="medium" aria-pressed="true" class="active">Medium · 15×15<span>Key required</span></button>
+      <button type="button" data-diff="hard" aria-pressed="false">Hard · 21×21<span>Key required</span></button>
+    </div>
+    <form id="seedForm" class="seed-form">
+      <label for="seedInput">Maze seed</label>
+      <div class="seed-row">
+        <input id="seedInput" type="text" autocomplete="off" spellcheck="false" maxlength="40" placeholder="e.g. minotaur-7">
+        <button class="btn btn-gold" type="submit">Build maze</button>
+        <button class="btn" id="randomBtn" type="button">🎲 Random</button>
+      </div>
+    </form>
+    <div class="row-btns">
+      <button class="btn" id="dailyBtn" type="button">📅 Daily maze</button>
+      <button class="btn" id="shareBtn" type="button">🔗 Copy share link</button>
+    </div>
+    <p class="fineprint" id="seedInfo"></p>
+    <h3>Best times (this browser)</h3>
+    <ul class="best-list" id="bestList"></ul>
+  </section>
+
+  <section class="howto tablet" aria-label="How to play">
+    <h2>Carved instructions</h2>
+    <ul>
+      <li><b>W / ↑</b> walk forward, <b>S / ↓</b> step back, <b>A D / ← →</b> turn, <b>Q / E</b> turn too — or drag the view.</li>
+      <li><b>Shift</b> sprints while the amber stamina bar lasts. On phone, push the joystick and drag to look.</li>
+      <li>💎 Gems are optional treasure — more gems, more stars. 🗝️ On Medium &amp; Hard the exit stays locked until you hold the golden key.</li>
+      <li>🧭 A hint paints the true path on the minimap for a few seconds, but adds <b>+15s</b> to your time. Three hints per maze.</li>
+      <li>Same seed = same maze, every time. Share the link and challenge a dost to beat your time.</li>
+    </ul>
+    <p class="fineprint">Rendered with a hand-written raycaster (DDA grid traversal) — no WebGL, no libraries for the 3D. Progress lives only in your browser's localStorage.</p>
+  </section>
+</main>
+
+<footer>
+  <div class="meander" aria-hidden="true"></div>
+  <p>Labyrinth3D · Built by Siddhesh Mahadik · Project #80 toward 100 live projects</p>
+</footer>
+
+<script src="app.js" defer></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js" defer></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js" defer></script>
+<script src="gsap-enhance.js" defer></script>
+</body>
+</html>
